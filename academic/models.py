@@ -19,25 +19,56 @@ class AcademicYear(TimeStampedModel):
 
     def __str__(self):
         return self.name
+class SchoolClass(TimeStampedModel):
+    name = models.CharField(max_length=80, unique=True)
+    academic_year = models.ForeignKey(
+        AcademicYear, on_delete=models.SET_NULL, null=True, blank=True, related_name="classes"
+    )
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
 
 
 class Course(TimeStampedModel):
     code = models.CharField(max_length=20, unique=True)
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True)
+    
+    # ✅ on_delete ajouté
     teacher = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="courses_taught",
         limit_choices_to={"role": "teacher"},
     )
+    
     academic_year = models.ForeignKey(
-        AcademicYear, on_delete=models.PROTECT, related_name="courses", null=True, blank=True
+        AcademicYear,
+        on_delete=models.PROTECT,
+        related_name="courses",
+        null=True,
+        blank=True,
     )
+    
+    # ✅ AJOUT : Un cours est lié à une classe
+    school_class = models.ForeignKey(
+        SchoolClass,
+        on_delete=models.SET_NULL,
+        related_name="courses",
+        null=True,
+        blank=True,
+    )
+    
     credits = models.PositiveSmallIntegerField(default=1)
-    # price > 0  =>  module payant (accès conditionné à un paiement Mobile Money)
     price = models.DecimalField(
-        max_digits=10, decimal_places=2, default=0, validators=[MinValueValidator(0)]
+        max_digits=10,
+        decimal_places=2,
+        default=0,
+        validators=[MinValueValidator(0)],
     )
     is_published = models.BooleanField(default=True)
 
@@ -50,8 +81,6 @@ class Course(TimeStampedModel):
 
     def __str__(self):
         return f"{self.code} — {self.title}"
-
-
 class Enrollment(TimeStampedModel):
     class Status(models.TextChoices):
         ACTIVE = "active", "Actif"
@@ -125,15 +154,3 @@ class Grade(TimeStampedModel):
 
     def __str__(self):
         return f"{self.title}: {self.score}/{self.max_score}"
-class SchoolClass(TimeStampedModel):
-    name = models.CharField(max_length=80, unique=True)
-    academic_year = models.ForeignKey(
-        AcademicYear, on_delete=models.SET_NULL, null=True, blank=True, related_name="classes"
-    )
-
-    class Meta:
-        ordering = ["name"]
-
-    def __str__(self):
-        return self.name
-

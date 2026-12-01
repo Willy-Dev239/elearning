@@ -8,11 +8,11 @@ class SchoolClassSerializer(serializers.ModelSerializer):
     class Meta:
         model = SchoolClass
         fields = ("id", "name", "academic_year")
+
 class AcademicYearSerializer(serializers.ModelSerializer):
     class Meta:
         model = AcademicYear
         fields = ("id", "name", "start_date", "end_date", "is_current")
-
 
 class CourseSerializer(serializers.ModelSerializer):
     teacher = serializers.PrimaryKeyRelatedField(
@@ -22,15 +22,26 @@ class CourseSerializer(serializers.ModelSerializer):
     is_paid = serializers.BooleanField(read_only=True)
     enrolled_count = serializers.SerializerMethodField()
     is_enrolled = serializers.SerializerMethodField()
-
+    
+    # 👇 Sécurisé : gère le cas où school_class est null
+    class_id = serializers.SerializerMethodField()
+    class_name = serializers.SerializerMethodField()
+    
     class Meta:
         model = Course
         fields = (
             "id", "code", "title", "description", "teacher", "teacher_name",
             "academic_year", "credits", "price", "is_paid", "is_published",
             "enrolled_count", "is_enrolled", "created_at",
+            "class_id", "class_name",
         )
         read_only_fields = ("created_at",)
+
+    def get_class_id(self, obj) -> int | None:
+        return obj.school_class.id if obj.school_class else None
+
+    def get_class_name(self, obj) -> str | None:
+        return obj.school_class.name if obj.school_class else None
 
     def get_enrolled_count(self, obj) -> int:
         count = getattr(obj, "active_enrollments", None)
@@ -49,7 +60,6 @@ class CourseSerializer(serializers.ModelSerializer):
             ).exists()
         return False
 
-
 class EnrollmentSerializer(serializers.ModelSerializer):
     student_name = serializers.CharField(source="student.get_full_name", read_only=True)
     course_title = serializers.CharField(source="course.title", read_only=True)
@@ -62,6 +72,19 @@ class EnrollmentSerializer(serializers.ModelSerializer):
             "course_title", "status", "enrolled_at",
         )
         read_only_fields = ("student", "enrolled_at")
+
+    # 👇 CORRECTION : On force l'étudiant à être l'utilisateur connecté lors de la création
+    def create(self, validated_data):
+        # Si l'utilisateur connecté est un étudiant, on l'inscrit lui-même
+        request = self.context.get('request')
+        if request and request.user.role == User.Role.STUDENT:
+            validated_data['student'] = request.user
+        
+        # Si le statut n'est pas fourni, on le met à 'active' par défaut
+        if 'status' not in validated_data:
+            validated_data['status'] = Enrollment.Status.ACTIVE
+            
+        return super().create(validated_data)
 
 
 class TimetableSlotSerializer(serializers.ModelSerializer):
