@@ -14,6 +14,8 @@ class AcademicYearSerializer(serializers.ModelSerializer):
         model = AcademicYear
         fields = ("id", "name", "start_date", "end_date", "is_current")
 
+
+
 class CourseSerializer(serializers.ModelSerializer):
     teacher = serializers.PrimaryKeyRelatedField(
         queryset=User.objects.filter(role=User.Role.TEACHER), required=False
@@ -22,17 +24,25 @@ class CourseSerializer(serializers.ModelSerializer):
     is_paid = serializers.BooleanField(read_only=True)
     enrolled_count = serializers.SerializerMethodField()
     is_enrolled = serializers.SerializerMethodField()
-    
-    # 👇 Sécurisé : gère le cas où school_class est null
+
+    # NOUVEAU : champ d'écriture pour lier la classe
+    school_class = serializers.PrimaryKeyRelatedField(
+        queryset=SchoolClass.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+
+    # Lecture seule (conservés pour l'affichage côté Flutter)
     class_id = serializers.SerializerMethodField()
     class_name = serializers.SerializerMethodField()
-    
+
     class Meta:
         model = Course
         fields = (
             "id", "code", "title", "description", "teacher", "teacher_name",
             "academic_year", "credits", "price", "is_paid", "is_published",
             "enrolled_count", "is_enrolled", "created_at",
+            "school_class",  #  ajouté pour l'écriture
             "class_id", "class_name",
         )
         read_only_fields = ("created_at",)
@@ -59,7 +69,6 @@ class CourseSerializer(serializers.ModelSerializer):
                 student=request.user, course=obj, status=Enrollment.Status.ACTIVE
             ).exists()
         return False
-
 class EnrollmentSerializer(serializers.ModelSerializer):
     student_name = serializers.CharField(source="student.get_full_name", read_only=True)
     course_title = serializers.CharField(source="course.title", read_only=True)
@@ -104,6 +113,7 @@ class TimetableSlotSerializer(serializers.ModelSerializer):
         if user.role == User.Role.TEACHER and course.teacher_id != user.id:
             raise serializers.ValidationError("Ce cours ne vous appartient pas.")
         return course
+
 
     def validate(self, attrs):
         start = attrs.get("start_time", getattr(self.instance, "start_time", None))

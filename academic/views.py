@@ -180,11 +180,20 @@ class EnrollmentViewSet(viewsets.ModelViewSet):
                 raise ValidationError({"student": "Étudiant introuvable."})
         else:
             raise PermissionDenied("Action non autorisée.")
+        
         course = serializer.validated_data["course"]
-        if Enrollment.objects.filter(student=student, course=course).exists():
-            raise ValidationError("Cet étudiant est déjà inscrit à ce cours.")
+        
+        existing = Enrollment.objects.filter(student=student, course=course).first()
+        
+        if existing:
+            if existing.status == Enrollment.Status.ACTIVE:
+                raise ValidationError({"detail": "Cet étudiant est déjà inscrit à ce cours."})
+            else:
+                existing.status = Enrollment.Status.ACTIVE
+                existing.save(update_fields=["status", "updated_at"])
+                return
+                
         serializer.save(student=student)
-
     @extend_schema(request=None, responses=EnrollmentSerializer)
     @action(detail=True, methods=["post"])
     def drop(self, request, pk=None):
